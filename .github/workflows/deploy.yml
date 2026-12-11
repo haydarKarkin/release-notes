@@ -25,8 +25,40 @@ jobs:
             generate-documentation \
             --target ReleaseNotes \
             --output-path ./docs \
-            --transform-for-static-hosting \
-            --experimental-enable-custom-templates
+            --transform-for-static-hosting
+      - name: Add canonical tags, sitemap and robots.txt
+        run: |
+          python3 - << 'PY'
+          import pathlib, re
+
+          BASE = "https://haydarkarkin.com"
+          root = pathlib.Path("docs")
+          urls = []
+
+          for section in ("documentation", "tutorials"):
+              for f in sorted((root / section).rglob("index.html")):
+                  rel = f.parent.relative_to(root).as_posix()
+                  url = f"{BASE}/{rel}/"
+                  html = f.read_text(encoding="utf-8")
+                  if 'rel="canonical"' not in html:
+                      tag = f'<link rel="canonical" href="{url}">'
+                      html = re.sub(r"(<head[^>]*>)", r"\1" + tag, html, count=1, flags=re.I)
+                      f.write_text(html, encoding="utf-8")
+                  urls.append(url)
+
+          entries = "\n".join(f"  <url><loc>{u}</loc></url>" for u in urls)
+          (root / "sitemap.xml").write_text(
+              '<?xml version="1.0" encoding="UTF-8"?>\n'
+              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+              f"{entries}\n</urlset>\n",
+              encoding="utf-8",
+          )
+          (root / "robots.txt").write_text(
+              f"User-agent: *\nAllow: /\nSitemap: {BASE}/sitemap.xml\n",
+              encoding="utf-8",
+          )
+          print(f"Processed {len(urls)} pages")
+          PY
       - name: Add root redirect
         run: |
           cat > ./docs/index.html << 'HTML'
@@ -35,11 +67,11 @@ jobs:
           <head>
             <meta charset="utf-8">
             <title>Haydar Karkin</title>
-            <link rel="canonical" href="https://www.haydarkarkin.com/documentation/releasenotes/">
+            <link rel="canonical" href="https://haydarkarkin.com/documentation/releasenotes/">
             <meta http-equiv="refresh" content="0; url=/documentation/releasenotes/">
           </head>
           <body>
-            <p>Redirecting to <a href="/documentation/releasenotes/">www.haydarkarkin.com/documentation/releasenotes/</a>...</p>
+            <p>Redirecting to <a href="/documentation/releasenotes/">haydarkarkin.com/documentation/releasenotes/</a>...</p>
           </body>
           </html>
           HTML
